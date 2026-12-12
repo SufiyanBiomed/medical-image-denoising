@@ -1,6 +1,6 @@
 # AI-Based Medical Image Enhancement for Chest X-rays
 
-A PyTorch project exploring denoising of synthetically degraded chest X-ray images. The repository includes a lightweight CNN baseline and a Pix2Pix-style conditional GAN experiment.
+A PyTorch research project exploring denoising of synthetically degraded chest X-ray images. The repository includes a lightweight CNN baseline, a Pix2Pix-style conditional GAN experiment, and a DnCNN residual denoiser.
 
 ## Project objective
 
@@ -50,14 +50,24 @@ This GAN implementation is a research baseline. It has not been shown to outperf
 
 Files: `src/gan.py`, `train_gan.py`, `evaluate_gan.py`.
 
+### 3. DnCNN residual denoiser
+
+The DnCNN implementation is a 17-layer grayscale residual denoiser. It uses an initial Conv+ReLU block, 15 Conv+BatchNorm+ReLU blocks, and a final convolution to predict the corruption residual. The restored image is computed as `clamp(noisy - predicted_residual, 0, 1)`. Training minimizes MSE between the predicted residual and `noisy - clean`.
+
+The original DnCNN paper focuses on Gaussian denoising. Here, we are testing a DnCNN-style model on synthetic Poisson-corrupted X-rays. This is an adaptation: the original paper's performance claims do not automatically transfer to our corruption model.
+
+Files: `src/dncnn.py`, `train_dncnn.py`, `evaluate_dncnn.py`.
+
 ## Repository layout
 
 - `src/model.py` — CNN encoder-decoder.
 - `src/gan.py` — U-Net generator and PatchGAN discriminator.
+- `src/dncnn.py` — DnCNN residual denoiser.
 - `src/data.py` — paired image loading and patient-level split helpers.
 - `scripts/generate_poisson_noise.py` — create synthetic noisy inputs from clean images.
 - `train.py` / `evaluate.py` — CNN training and held-out evaluation.
 - `train_gan.py` / `evaluate_gan.py` — GAN training and held-out evaluation.
+- `train_dncnn.py` / `evaluate_dncnn.py` — DnCNN training and held-out evaluation.
 - `requirements.txt` — Python dependencies.
 
 ## Setup
@@ -88,6 +98,14 @@ Evaluate the GAN on its held-out patient groups:
 
     python evaluate_gan.py --clean-dir data/clean --noisy-dir data/lowdose_025 --checkpoint checkpoints/best_pix2pix_generator.pth --split-file splits/pix2pix_patient_split.json
 
+Train DnCNN (begin with 10 epochs to verify the pipeline, then tune using validation results):
+
+    python train_dncnn.py --clean-dir data/clean --noisy-dir data/lowdose_025 --epochs 10 --batch-size 8
+
+Evaluate DnCNN on its held-out patient groups:
+
+    python evaluate_dncnn.py --clean-dir data/clean --noisy-dir data/lowdose_025 --checkpoint checkpoints/best_dncnn.pth --split-file splits/dncnn_patient_split.json
+
 The training scripts save separate patient-wise split manifests. Preserve the generated manifests with experiment results. Do not evaluate on training images and describe those metrics as held-out test performance.
 
 ## Preliminary results from the original Colab prototype
@@ -99,7 +117,7 @@ These are preliminary prototype results, not independent test-set scores. The ea
 ## Recommended next steps
 
 1. Run and verify the CNN baseline with patient-level train/validation/test separation.
-2. Train the GAN and compare both models on the same held-out patient groups.
+2. Train the GAN and DnCNN, then compare all models on the same held-out patient groups. The current scripts use the same seed, dataset ordering, and split fractions, so they should generate matching patient partitions; verify the saved manifests before comparing results.
 3. Report noisy-input and denoised-output PSNR/SSIM, plus qualitative examples and residual maps.
 4. Inspect image details for loss or hallucination of anatomical structures.
 5. If making claims about actual low-dose imaging, validate the degradation model against suitable real low-dose data or an established imaging simulation.
